@@ -60,12 +60,13 @@ export function useNativeStrip<T extends WorkspaceTab>(host: NativeStripHost<T>)
     slotFrame = requestAnimationFrame(measureSlot)
   }
 
-  let pictured = ''
+  /** The drag whose picture went to the native drag already. */
+  let drawn = ''
   watch(host.ghost, (el) => {
     const native = host.native()
     const id = native?.dragging
-    if (!el || !id || pictured === id) return
-    pictured = id
+    if (!el || !id || drawn === id) return
+    drawn = id
     const scale = Math.max(1, Math.ceil(window.devicePixelRatio || 1))
     const png = drawChip(el, scale)
     if (png) native?.image(png, scale, host.grab, host.grab)

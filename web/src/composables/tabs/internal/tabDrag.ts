@@ -25,6 +25,8 @@ export interface NativeTabDrag<T extends WorkspaceTab> {
   closing: boolean
   /** Set while the native drag carries this window's tab and the page gets no pointer events. */
   track: NativeTabTrack | null
+  /** Set while the native drag shows the dragged tab at the pointer itself, inside this window too: the page draws no pill. */
+  pictured: boolean
   allowed: (tab: T) => boolean
   beginDrag: (tab: T, face: NativeTabFace) => Promise<boolean>
   cancelDrag: () => void
@@ -42,7 +44,7 @@ export interface TabWorkspace<T extends WorkspaceTab> {
 }
 
 /** Tab reordering on pointer events: WebKitGTK runs HTML drag and drop only through the desktop's protocol. */
-export function useTabDrag<T extends WorkspaceTab>(list: Readonly<Ref<HTMLElement | undefined>>, elements: Map<string, HTMLElement>, ws: TabWorkspace<T>, native: () => NativeTabDrag<T> | undefined, faceOf: (tab: T) => NativeTabFace) {
+export function useTabDrag<T extends WorkspaceTab>(list: Readonly<Ref<HTMLElement | undefined>>, elements: Map<string, HTMLElement>, ws: TabWorkspace<T>, native: () => NativeTabDrag<T> | undefined, picked: () => readonly string[], faceOf: (tab: T) => NativeTabFace) {
   let following: Promise<boolean> | undefined
   watch(() => native()?.dragging, (id, before) => {
     if (!id && before) stop(false)
@@ -50,6 +52,9 @@ export function useTabDrag<T extends WorkspaceTab>(list: Readonly<Ref<HTMLElemen
   watch(() => native()?.track, (track) => {
     const tab = ws.tabs.find(x => x.id === dragging.value)
     if (track && tab) follow(tab, track.x, track.y, track.inside)
+  })
+  watch(() => native()?.pictured, (pictured) => {
+    if (pictured) ghost.value = null
   })
 
   const dragging = ref<string | null>(null)
@@ -62,6 +67,15 @@ export function useTabDrag<T extends WorkspaceTab>(list: Readonly<Ref<HTMLElemen
   let press: { id: string, x: number, y: number } | null = null
   /** Set from a drop until the click that follows its pointerup has passed. */
   let dropped = false
+
+  /** The picked tabs that travel with the dragged one: 2 or more picks including it. */
+  const group = computed(() => {
+    const picks = picked()
+    if (picks.length < 2 || !dragging.value || !picks.includes(dragging.value)) return []
+    return ws.tabs.filter(tab => picks.includes(tab.id) && !tab.pinned)
+  })
+  /** The other tabs of the group, dimmed in place while the dragged one moves. */
+  const dimmed = computed(() => new Set(group.value.map(tab => tab.id).filter(id => id !== dragging.value)))
 
   const shown = computed(() => {
     const tab = ws.tabs.find(x => x.id === dragging.value)
@@ -102,9 +116,9 @@ export function useTabDrag<T extends WorkspaceTab>(list: Readonly<Ref<HTMLElemen
     follow(tab, x, y, x >= 0 && y >= 0 && x < window.innerWidth && y < window.innerHeight)
   }
 
-  /** Outside the window the pill hides (the native drag draws its own) and the slot stays. */
+  /** Outside the window, or while the native drag shows the tab at the pointer, the pill hides; the slot stays. */
   function follow(tab: T, x: number, y: number, inside: boolean) {
-    ghost.value = inside ? { tab, x, y } : null
+    ghost.value = inside && !native()?.pictured ? { tab, x, y } : null
     if (inside) preview(x)
   }
 
@@ -142,20 +156,42 @@ export function useTabDrag<T extends WorkspaceTab>(list: Readonly<Ref<HTMLElemen
   async function onPointerup(event: PointerEvent) {
     const id = dragging.value
     const to = slot.value
+    const groupAt = group.value.map(tab => tab.id)
     const followed = following
     if (followed && await followed) return // Native drop chooses the target.
     stop()
     if (!id || to === null) return
     const tab = ws.tabs.find(tab => tab.id === id)
+    const members = groupAt.length ? groupAt : [id]
     if (tab && native() && list.value && !overStrip(event.clientX, event.clientY)) {
       native()!.tearOff(tab)
     }
     else {
-      ws.move(id, to)
+      moveGroup(id, to, members)
       ws.activate(id)
     }
     dropped = true
     setTimeout(() => (dropped = false))
+  }
+
+  /** Lands the group at the dragged tab's slot in strip order, one move at a time. */
+  function moveGroup(id: string, to: number, members: string[]) {
+    if (members.length < 2) {
+      ws.move(id, to)
+      return
+    }
+    const order = ws.tabs.map(tab => tab.id)
+    const rest = order.filter(x => !members.includes(x))
+    const before = order.filter(x => x !== id).slice(0, to).filter(x => !members.includes(x)).length
+    let anchor: string | undefined = rest[before - 1]
+    for (const member of order.filter(x => members.includes(x))) {
+      const others = order.filter(x => x !== member)
+      const at = anchor === undefined ? 0 : others.indexOf(anchor) + 1
+      ws.move(member, at)
+      others.splice(at, 0, member)
+      order.splice(0, order.length, ...others)
+      anchor = member
+    }
   }
 
   // Keys are swallowed during a drag; Escape cancels it.
@@ -188,6 +224,7 @@ export function useTabDrag<T extends WorkspaceTab>(list: Readonly<Ref<HTMLElemen
   return {
     shown,
     dragging,
+    dimmed,
     glide,
     ghost,
     onPointerdown,

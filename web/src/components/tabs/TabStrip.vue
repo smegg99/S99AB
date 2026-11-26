@@ -25,7 +25,8 @@
         :class="{
           'tab--active': tab.id === ws.activeId,
           'tab--pinned': tab.pinned,
-          'tab--dragged': dragging === tab.id,
+          'tab--dragged': dragging === tab.id || dimmed.has(tab.id),
+          'tab--picked': picked.includes(tab.id),
           'tab--incoming': tab.id === INCOMING,
           's99ab-drop s99ab-drop--open': tab.id === INCOMING,
         }"
@@ -36,7 +37,7 @@
         :aria-selected="tab.id === ws.activeId"
         :aria-controls="`panel-${tab.id}`"
         :tabindex="tab.id === ws.activeId ? 0 : -1"
-        @click="onClick(tab)"
+        @click="onClick($event, tab)"
         @mousedown="onMousedown"
         @pointerdown="onPointerdown($event, tab)"
         @auxclick="onAuxclick($event, tab)"
@@ -137,6 +138,8 @@ const props = defineProps<{
 const dropping = defineModel<boolean>('dropping', { default: false })
 /** While dropping, the slot's span from the strip's left edge, for .s99ab-drop--slot. */
 const dropSlot = defineModel<{ left: number, width: number } | null>('dropSlot', { default: null })
+/** Ids of the picked tabs (Ctrl or Shift+click), all unpinned; a pick set carries together on a drag. */
+const picked = defineModel<string[]>('picked', { default: () => [] })
 const ws = props.workspace
 
 const group = ref<ComponentPublicInstance | null>(null)
@@ -150,7 +153,7 @@ function mark(id: string, el: Element | ComponentPublicInstance | null) {
 
 /** Pointer offset into the pill, matching the layer's drag image. */
 const GRAB = 16
-const { shown, dragging, glide, ghost, onPointerdown, wasDropped } = useTabDrag(list, elements, ws, () => props.native, tab => ({
+const { shown, dragging, dimmed, glide, ghost, onPointerdown, wasDropped } = useTabDrag(list, elements, ws, () => props.native, () => picked.value, tab => ({
   title: props.titleOf(tab),
   icon: props.iconOf(tab),
   tint: props.tintOf(tab),
@@ -178,9 +181,25 @@ function onWheel(event: WheelEvent) {
   list.value.scrollLeft += event.deltaY
 }
 
-function onClick(tab: T) {
+function onClick(event: MouseEvent, tab: T) {
   // Ignore the click that ends a drop.
   if (wasDropped() || tab.id === INCOMING) return
+  if (event.ctrlKey || event.metaKey) {
+    // The front tab joins the first pick, as in a browser.
+    if (tab.pinned) return
+    const front = ws.tabs.find(x => x.id === ws.activeId)
+    const base = picked.value.length || !front || front.pinned ? picked.value : [front.id]
+    picked.value = base.includes(tab.id) ? base.filter(id => id !== tab.id) : [...base, tab.id]
+    return
+  }
+  if (event.shiftKey) {
+    const from = ws.tabs.findIndex(x => x.id === ws.activeId)
+    const to = ws.tabs.findIndex(x => x.id === tab.id)
+    if (from === -1 || to === -1) return
+    picked.value = ws.tabs.slice(Math.min(from, to), Math.max(from, to) + 1).filter(x => !x.pinned).map(x => x.id)
+    return
+  }
+  if (picked.value.length) picked.value = []
   ws.activate(tab.id)
 }
 

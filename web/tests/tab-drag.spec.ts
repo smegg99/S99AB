@@ -29,7 +29,7 @@ function render() {
     close: vi.fn(),
   })
   const native = reactive<NativeTabDrag<WorkspaceTab>>({
-    dragging: '', incoming: null, closing: false, track: null,
+    dragging: '', incoming: null, closing: false, track: null, pictured: false,
     allowed: () => true,
     beginDrag: vi.fn(async () => {
       native.dragging = 'drag'
@@ -91,6 +91,25 @@ describe('tab drag past its window', () => {
     expect(ghost()?.style.transform).toBe('translate(104px, -2px)')
   })
 
+  it('hides the pill while the native drag shows the tab at the pointer, and keeps the slot', async () => {
+    const { wrapper, native } = render()
+    await wrapper.get('#tab-one').trigger('pointerdown', { button: 0, clientX: 50, clientY: 10 })
+    move(80, 12)
+    await nextTick()
+    expect(ghost()).not.toBeNull()
+
+    native.pictured = true
+    await nextTick()
+    expect(ghost()).toBeNull()
+    move(90, 12)
+    await nextTick()
+    expect(ghost()).toBeNull()
+    expect(wrapper.get('#tab-one').classes()).toContain('tab--dragged')
+    native.track = { inside: true, x: 120, y: 14 }
+    await nextTick()
+    expect(ghost()).toBeNull()
+  })
+
   it('marks the window as the drop target while another window\'s tab is over it', async () => {
     const { wrapper, native } = render()
     expect(wrapper.emitted('update:dropping')).toBeUndefined()
@@ -115,5 +134,59 @@ describe('tab drag past its window', () => {
     await nextTick()
     expect(wrapper.find('.tab--incoming').text()).toBe('')
     expect(wrapper.find('.tab--incoming .mdi-tab-plus').exists()).toBe(true)
+  })
+})
+
+describe('tab drag of picked tabs', () => {
+  function renderGroup() {
+    const ws = reactive({
+      tabs: [{ id: 'home', pinned: true }, { id: 'one' }, { id: 'two' }, { id: 'three' }, { id: 'four' }] as WorkspaceTab[],
+      activeId: 'two',
+      move: vi.fn(),
+      activate: vi.fn(),
+      close: vi.fn(),
+    })
+    const wrapper = mount(TabStrip, {
+      props: {
+        workspace: ws,
+        titleOf: (tab: WorkspaceTab) => tab.id,
+        iconOf: () => 'mdi-file-outline',
+        tintOf: () => undefined,
+        tabsLabel: 'Tabs',
+        closeLabel: (tab: WorkspaceTab) => `Close ${tab.id}`,
+        movingReason: 'Moving tab',
+        tabMenu: () => [],
+        stripMenu: () => [],
+        picked: ['one', 'three'],
+      },
+      attachTo: document.body,
+      global: { plugins: [vuetify] },
+    })
+    mounted.push(wrapper as VueWrapper)
+    return { wrapper, ws }
+  }
+
+  it('dragging a picked tab dims the others and drops them together on the strip', async () => {
+    const { wrapper, ws } = renderGroup()
+    await wrapper.get('#tab-three').trigger('pointerdown', { button: 0, clientX: 50, clientY: 10 })
+    move(80, 12)
+    await nextTick()
+    expect(wrapper.get('#tab-three').classes()).toContain('tab--dragged')
+    expect(wrapper.get('#tab-one').classes()).toContain('tab--dragged')
+    expect(wrapper.get('#tab-two').classes()).not.toContain('tab--dragged')
+    window.dispatchEvent(new PointerEvent('pointerup', { clientX: 80, clientY: 12 }))
+    await vi.waitFor(() => expect(ws.activate).toHaveBeenCalledWith('three'))
+    expect(ws.move.mock.calls).toEqual([['one', 4], ['three', 4]])
+    expect(wrapper.get('#tab-one').classes()).not.toContain('tab--dragged')
+  })
+
+  it('drags a tab outside the picks alone', async () => {
+    const { wrapper } = renderGroup()
+    await wrapper.get('#tab-two').trigger('pointerdown', { button: 0, clientX: 50, clientY: 10 })
+    move(80, 12)
+    await nextTick()
+    expect(wrapper.get('#tab-two').classes()).toContain('tab--dragged')
+    expect(wrapper.get('#tab-one').classes()).not.toContain('tab--dragged')
+    window.dispatchEvent(new PointerEvent('pointerup', { clientX: 80, clientY: 12 }))
   })
 })

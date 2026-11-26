@@ -103,3 +103,82 @@ describe('tab strip names', () => {
     expect(wrapper.get('#tab-home').attributes('aria-label')).toBe('Home')
   })
 })
+
+describe('tab strip picks', () => {
+  function renderPicks(picked: string[] = [], activeId = 'one') {
+    const ws = reactive({
+      tabs: [{ id: 'home', pinned: true }, { id: 'one' }, { id: 'two' }, { id: 'three' }, { id: 'four' }] as WorkspaceTab[],
+      activeId,
+      move: vi.fn(),
+      activate: vi.fn(),
+      close: vi.fn(),
+    })
+    const wrapper = mount(TabStrip, {
+      props: {
+        workspace: ws,
+        titleOf: (tab: WorkspaceTab) => tab.id,
+        iconOf: () => 'mdi-file-outline',
+        tintOf: () => undefined,
+        tabsLabel: 'Tabs',
+        closeLabel: (tab: WorkspaceTab) => `Close ${tab.id}`,
+        movingReason: 'Moving tab',
+        tabMenu: () => [],
+        stripMenu: () => [],
+        picked,
+      },
+      attrs: { 'onUpdate:picked': (value: string[]) => wrapper.setProps({ picked: value }) },
+      attachTo: document.body,
+      global: { plugins: [vuetify] },
+    })
+    mounted.push(wrapper as VueWrapper)
+    return { wrapper, ws }
+  }
+  const last = (wrapper: VueWrapper) => wrapper.emitted('update:picked')?.at(-1)?.[0]
+
+  it('ctrl+click toggles picks and keeps the front tab', async () => {
+    const { wrapper, ws } = renderPicks()
+    await wrapper.get('#tab-three').trigger('click', { ctrlKey: true })
+    expect(last(wrapper as VueWrapper)).toEqual(['one', 'three'])
+    await wrapper.get('#tab-two').trigger('click', { metaKey: true })
+    expect(last(wrapper as VueWrapper)).toEqual(['one', 'three', 'two'])
+    await wrapper.get('#tab-three').trigger('click', { ctrlKey: true })
+    expect(last(wrapper as VueWrapper)).toEqual(['one', 'two'])
+    expect(wrapper.get('#tab-one').classes()).toContain('tab--picked')
+    expect(wrapper.get('#tab-three').classes()).not.toContain('tab--picked')
+    expect(ws.activate).not.toHaveBeenCalled()
+  })
+
+  it('the front tab joins the first ctrl pick', async () => {
+    const { wrapper } = renderPicks()
+    await wrapper.get('#tab-two').trigger('click', { ctrlKey: true })
+    expect(last(wrapper as VueWrapper)).toEqual(['one', 'two'])
+    const pinned = renderPicks([], 'home')
+    await pinned.wrapper.get('#tab-two').trigger('click', { ctrlKey: true })
+    expect(last(pinned.wrapper as VueWrapper)).toEqual(['two'])
+  })
+
+  it('shift+click picks the range from the front tab', async () => {
+    const { wrapper, ws } = renderPicks([], 'two')
+    await wrapper.get('#tab-four').trigger('click', { shiftKey: true })
+    expect(last(wrapper as VueWrapper)).toEqual(['two', 'three', 'four'])
+    await wrapper.get('#tab-one').trigger('click', { shiftKey: true })
+    expect(last(wrapper as VueWrapper)).toEqual(['one', 'two'])
+    expect(ws.activate).not.toHaveBeenCalled()
+  })
+
+  it('a plain click clears the picks', async () => {
+    const { wrapper, ws } = renderPicks(['one', 'two'])
+    await wrapper.get('#tab-four').trigger('click')
+    expect(last(wrapper as VueWrapper)).toEqual([])
+    expect(ws.activate).toHaveBeenCalledWith('four')
+  })
+
+  it('pinned tabs are never picked', async () => {
+    const { wrapper, ws } = renderPicks([], 'two')
+    await wrapper.get('#tab-home').trigger('click', { ctrlKey: true })
+    expect(wrapper.emitted('update:picked')).toBeUndefined()
+    await wrapper.get('#tab-home').trigger('click', { shiftKey: true })
+    expect(last(wrapper as VueWrapper)).toEqual(['one', 'two'])
+    expect(ws.activate).not.toHaveBeenCalled()
+  })
+})
