@@ -59,7 +59,8 @@ export function useTabs<T extends WorkspaceTab, P>(options: TabsOptions<T, P>) {
     tabs.value.splice(Math.max(slot, pinnedCount.value), 0, { ...options.make(place), id } as T)
     return tabs.value.find(tab => tab.id === id)!
   }
-  function open(place: P, { newTab = false } = {}): T {
+  /** Opens a place in the front tab, or in a new one; a new tab with `twin` is a second view kept beside a tab of the same place. */
+  function open(place: P, { newTab = false, twin = false } = {}): T {
     if (options.isHome(place)) {
       activate(home.id)
       return active.value
@@ -78,7 +79,8 @@ export function useTabs<T extends WorkspaceTab, P>(options: TabsOptions<T, P>) {
     const tab = add(place, slot + 1)
     if (newTab) spawned = { from: activeId.value, id: tab.id }
     else activate(tab.id)
-    settle(tab)
+    // A tab that comes to a place another shows replaces that one, unless it was asked as a second view of it.
+    if (!(newTab && twin)) settle(tab)
     return tab
   }
   function close(id: string) {

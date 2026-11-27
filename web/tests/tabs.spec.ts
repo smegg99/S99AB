@@ -58,3 +58,19 @@ it('allocates IDs that do not collide with adopted tabs', () => {
   expect(new Set(tabs.tabs.value.map(tab => tab.id)).size).toBe(tabs.tabs.value.length)
   scope.stop()
 })
+
+it('keeps a second view of a place asked as a twin, and merges a plain new tab or a tab moved in place onto a place shown', () => {
+  const scope = effectScope()
+  const tabs = scope.run(create)!
+  const first = tabs.open({ file: 'one', part: 'text' })
+  const second = tabs.open({ file: 'one', part: 'text' }, { newTab: true, twin: true })
+  expect(tabs.tabs.value.filter(tab => tab.file === 'one').map(tab => tab.id)).toEqual([first.id, second.id])
+  tabs.open({ file: 'one', part: 'text' }, { newTab: true })
+  expect(tabs.tabs.value.filter(tab => tab.file === 'one')).toHaveLength(1)
+  tabs.activate(second.id)
+  tabs.open({ file: 'two', part: 'text' })
+  tabs.activate(first.id)
+  tabs.open({ file: 'two', part: 'text' })
+  expect(tabs.tabs.value.filter(tab => tab.file === 'two')).toHaveLength(1)
+  scope.stop()
+})
