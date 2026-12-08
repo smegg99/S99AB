@@ -4,7 +4,10 @@ allowBuilds:
   unrs-resolver: true
   '@parcel/watcher': true
 verifyDepsBeforeRun: false
-# Patched floors for transitive tool dependencies whose parents still allow older releases.
+# Patched floors for transitive tool dependencies whose latest parents still ask
+# for vulnerable releases: js-beautify (glob 13, editorconfig 3), archiver
+# (readdir-glob 3) and @mapbox/node-pre-gyp (tar 7).
 overrides:
-  'glob@<14.0.2': 14.0.2
-  'minimatch@<11.0.1': 11.0.1
+  'glob@<14.0.6': 14.0.8
+  'minimatch@<11.0.8': 11.0.10
+  'tar@<8.0.2': 8.1.4
