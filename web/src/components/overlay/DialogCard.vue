@@ -1,11 +1,19 @@
 <!-- web/src/components/overlay/DialogCard.vue -->
 <template>
   <!-- Every dialog's frame. Commit and dismiss go in #actions; another action
-       (a remove beside a rename) goes in #start. -->
+       (a remove beside a rename) goes in #start; a control for the dialog
+       itself (a close X) goes in #controls, at the end of the title row. -->
   <UiPanel
     :title="title"
     class="s99ab-dialog"
   >
+    <template
+      v-if="$slots.controls"
+      #actions
+    >
+      <slot name="controls" />
+    </template>
+
     <div
       v-if="$slots.default"
       class="s99ab-dialog__body"
@@ -30,5 +38,5 @@ defineProps<{
   /** Also the host's accessible name. */
   title?: string
 }>()
-defineSlots<{ default?: () => unknown, start?: () => unknown, actions?: () => unknown }>()
+defineSlots<{ default?: () => unknown, start?: () => unknown, actions?: () => unknown, controls?: () => unknown }>()
 </script>

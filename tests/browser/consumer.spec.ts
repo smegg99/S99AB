@@ -29,6 +29,25 @@ for (const width of [390, 1280]) {
           const heading = page.locator('.notice .text-title-medium')
           const body = page.locator('.notice .text-body-medium')
           expect(await heading.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThan(await body.evaluate(el => parseFloat(getComputedStyle(el).fontSize)))
+          // A dialog's #controls leave the head's height alone and stay at the end of the title row.
+          const head = (id: string) => page.getByTestId(id).locator('.panel__head').evaluate((el) => {
+            const box = el.getBoundingClientRect()
+            const title = el.querySelector('.panel__title')!.getBoundingClientRect()
+            const control = el.querySelector('.v-btn')?.getBoundingClientRect()
+            return {
+              height: box.height, right: box.right - parseFloat(getComputedStyle(el).paddingRight),
+              titleRight: title.right, titleMiddle: (title.top + title.bottom) / 2,
+              controlLeft: control?.left, controlRight: control?.right,
+              controlMiddle: control && (control.top + control.bottom) / 2,
+            }
+          })
+          const plain = await head('dialog-plain')
+          expect((await head('dialog-close')).height).toBe(plain.height)
+          const long = await head('dialog-long')
+          if (width === 390) expect(long.height).toBeGreaterThan(plain.height)
+          expect(long.controlLeft).toBeGreaterThanOrEqual(long.titleRight)
+          expect(Math.abs(long.controlRight! - long.right)).toBeLessThan(1)
+          expect(Math.abs(long.controlMiddle! - long.titleMiddle)).toBeLessThan(1)
           await page.screenshot({ path: info.outputPath('page.png'), fullPage: true })
           await page.getByTestId('menu').click()
           const card = page.getByTestId('menu-card')

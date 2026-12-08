@@ -117,6 +117,12 @@
   gap: var(--s99ab-pad);
 }
 
+/* One row: a long title wraps inside itself, so #controls stay at its end
+   instead of dropping to a second line. */
+.s99ab-dialog.panel > .panel__head {
+  flex-wrap: nowrap;
+}
+
 /* A dialog title wraps instead of truncating: there is no tooltip for the full text. */
 .s99ab-dialog.panel > .panel__head > .panel__title {
   white-space: normal;

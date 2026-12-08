@@ -13,4 +13,10 @@ describe('a dialog title', () => {
     expect(match?.[1]).toContain('white-space: normal')
     expect(match?.[1]).toContain('overflow-wrap: break-word')
   })
+
+  // Panel heads wrap; a dialog's keeps #controls beside a long title instead.
+  it('keeps the head controls on its row', () => {
+    const match = sheet.match(/\.s99ab-dialog\.panel > \.panel__head\s*\{([^}]*)\}/)
+    expect(match?.[1]).toContain('flex-wrap: nowrap')
+  })
 })

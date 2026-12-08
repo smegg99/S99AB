@@ -46,6 +46,33 @@
       :row="download"
       class="mb-5"
     />
+    <div class="d-flex flex-column ga-3 mb-5">
+      <UiDialogCard
+        v-for="card in dialogCards"
+        :key="card.id"
+        :data-testid="card.id"
+        :title="card.title"
+      >
+        <p class="s99ab-dialog__text">
+          {{ description }}
+        </p>
+        <template
+          v-if="card.close"
+          #controls
+        >
+          <v-btn
+            icon="mdi-close"
+            variant="text"
+            aria-label="Close"
+          />
+        </template>
+        <template #actions>
+          <v-btn variant="text">
+            Close
+          </v-btn>
+        </template>
+      </UiDialogCard>
+    </div>
     <v-card class="pa-5 mb-5">
       <v-text-field
         label="Email"
@@ -146,6 +173,11 @@ const download = computed(() => ({
   filename: 's99ab-example-with-a-long-release-filename_1.8.1_amd64.deb',
   size: '25 MB', url: '#download', digest: '', version: '',
 }))
+const dialogCards = computed(() => [
+  { id: 'dialog-plain', title: 'Rename', close: false },
+  { id: 'dialog-close', title: 'Rename', close: true },
+  { id: 'dialog-long', title: description.value, close: true },
+])
 const thumbnail = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="40"><rect width="64" height="40" fill="#597c92"/></svg>')
 const workspace = reactive(useTabs<WorkspaceTab & { title: string }, string>({
   home: { id: 'home', title: 'Home', pinned: true },
